@@ -389,6 +389,13 @@ public:
     if (preferred_mode.Format == DXGI_FORMAT_UNKNOWN)
       preferred_mode.Format = desc_.Format;
 
+    DXGI_OUTPUT_DESC output_desc;
+    pOutput->GetDesc(&output_desc);
+
+    wsi::WsiRational preferred_rate = wsi::raiseToDesktopRefreshRate(
+        output_desc.Monitor, {preferred_mode.RefreshRate.Numerator, preferred_mode.RefreshRate.Denominator});
+    preferred_mode.RefreshRate = {preferred_rate.numerator, preferred_rate.denominator};
+
     HRESULT hr = pOutput->FindClosestMatchingMode1(&preferred_mode, &selected_mode, nullptr);
 
     if (FAILED(hr)) {
@@ -406,8 +413,6 @@ public:
     if (!selected_mode.RefreshRate.Denominator)
       selected_mode.RefreshRate.Denominator = 1;
 
-    DXGI_OUTPUT_DESC output_desc;
-    pOutput->GetDesc(&output_desc);
     wsi::WsiMode wsi_mode{
         selected_mode.Width,
         selected_mode.Height,

@@ -123,4 +123,25 @@ bool getDesktopDisplayMode(HMONITOR hMonitor, WsiMode *pMode) {
   return retrieveDisplayMode(hMonitor, ENUM_REGISTRY_SETTINGS, pMode);
 }
 
+WsiRational raiseToDesktopRefreshRate(HMONITOR hMonitor, WsiRational rate) {
+  WsiMode desktop = {};
+
+  if (!rate.numerator || !rate.denominator ||
+      !getDesktopDisplayMode(hMonitor, &desktop) ||
+      !desktop.refreshRate.numerator || !desktop.refreshRate.denominator)
+    return rate;
+
+  if (uint64_t(rate.numerator) * desktop.refreshRate.denominator >=
+      uint64_t(desktop.refreshRate.numerator) * rate.denominator)
+    return rate;
+
+  Logger::info(str::format(
+      "Requested refresh rate ", rate.numerator / rate.denominator,
+      " is below the desktop's ",
+      desktop.refreshRate.numerator / desktop.refreshRate.denominator,
+      ", keeping the desktop's"));
+
+  return desktop.refreshRate;
+}
+
 } // namespace dxmt::wsi

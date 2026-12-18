@@ -102,6 +102,21 @@ bool getCurrentDisplayMode(HMONITOR hMonitor, WsiMode *pMode);
 bool getDesktopDisplayMode(HMONITOR hMonitor, WsiMode *pMode);
 
 /**
+ * \brief Refresh rate floor for a mode switch
+ *
+ * An application that takes the first refresh rate of the
+ * mode list asks for the lowest one the display offers
+ * (24 Hz on many HDMI displays). A mode switch should not
+ * slow the display down below what the desktop runs at.
+ *
+ * \param [in] hMonitor The monitor
+ * \param [in] rate The requested refresh rate, 0 if unspecified
+ * \returns The desktop refresh rate when \c rate is set and
+ *          lower than it, \c rate otherwise
+ */
+WsiRational raiseToDesktopRefreshRate(HMONITOR hMonitor, WsiRational rate);
+
+/**
  * \brief Get the size of a monitor
  *
  * Helper function to grab the size of a monitor
