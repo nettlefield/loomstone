@@ -15,6 +15,7 @@
 #include "d3d11_device.hpp"
 #include "util_cpu_fence.hpp"
 #include "util_env.hpp"
+#include "util_frame_pace.hpp"
 #include "util_string.hpp"
 #include "util_win32_compat.h"
 #include "util_hotpatch.h"
@@ -776,6 +777,8 @@ public:
                                                : init_refresh_rate_),
                  preferred_max_frame_rate ? 1.0 / preferred_max_frame_rate : 0);
 
+    frame_pace_log_.frame(SyncInterval, preferred_max_frame_rate ? preferred_max_frame_rate : init_refresh_rate_);
+
     auto &cmd_queue = device_->GetDXMTDevice().queue();
     auto chunk = cmd_queue.CurrentChunk();
     chunk->signal_frame_latency_fence_ = cmd_queue.CurrentFrameSeq();
@@ -1085,6 +1088,7 @@ private:
   DXGI_COLOR_SPACE_TYPE colorspace_ = DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
   double init_refresh_rate_ = DBL_MAX;
   int preferred_max_frame_rate = 0;
+  FramePaceLog frame_pace_log_;
   HUDState hud;
   Rc<Presenter> presenter;
   ModeSetGuard modeset_guard_;

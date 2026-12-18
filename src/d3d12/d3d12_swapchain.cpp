@@ -26,6 +26,7 @@
 #include "log/log.hpp"
 #include "wsi_window.hpp"
 #include "util_hotpatch.h"
+#include "util_frame_pace.hpp"
 #include "config/config.hpp"
 #include <cfloat>
 
@@ -145,6 +146,7 @@ class MTLD3D12SwapChain final : public MTLDXGISubObject<IDXGISwapChain4, MTLD3D1
   HUDState hud;
   double init_refresh_rate_ = DBL_MAX;
   int preferred_max_frame_rate = 0;
+  FramePaceLog frame_pace_log_;
   ModeSetGuard modeset_guard_;
   dxmt::mutex mutex_;
 
@@ -718,6 +720,8 @@ public:
         SyncInterval * 1.0 / (preferred_max_frame_rate ? preferred_max_frame_rate : init_refresh_rate_),
         preferred_max_frame_rate ? 1.0 / preferred_max_frame_rate : 0
     );
+
+    frame_pace_log_.frame(SyncInterval, preferred_max_frame_rate ? preferred_max_frame_rate : init_refresh_rate_);
 
     auto &backbuffer = backbuffers_[presentation_count_ % backbuffers_.size()];
     hr = queue_->Present(this->presenter.ptr(), backbuffer.ptr(), present_semaphore_, vsync_duration);
