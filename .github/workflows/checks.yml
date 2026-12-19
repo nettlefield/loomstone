@@ -1,0 +1,50 @@
+name: Checks
+
+# Every change reaches "patched" through a pull request. This workflow is the light gate; the build matrix in
+# ci.yml is the heavy one. Both must be green (branch ruleset), then the pull request merges itself.
+
+on:
+  pull_request:
+    branches: [patched]
+  push:
+    branches: [patched]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Shell scripts parse
+        run: git ls-files -z '*.sh' | xargs -0 -n1 bash -n
+      - name: No conflict markers
+        run: "! git grep -n -E '^(<<<<<<<|>>>>>>>) ' -- . ':!*.md' ':!COPYING.LIB'"
+
+  automerge:
+    name: Merge when green
+    # Only a ready pull request from a branch of this repository, opened by its owner. Forks never get here.
+    if: >-
+      github.event_name == 'pull_request'
+      && !github.event.pull_request.draft
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Turn on auto-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        # GitHub merges once every check the ruleset requires is green. History stays linear.
+        run: gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --rebase --delete-branch
