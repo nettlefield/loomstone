@@ -216,6 +216,14 @@ jobs:
           key: llvm-mingw-${{ env.LLVM_MINGW_VERSION }}-macos
           path: ./toolchains/${{ env.LLVM_MINGW_DIR }}
 
+      - name: Replace std::is_pod in LLVM 15
+        # LLVM 15 uses std::is_pod, which the libc++ of the current llvm-mingw no longer has.
+        # A trivial type with standard layout is the same thing.
+        if: steps.cache-llvm-win.outputs.cache-hit != 'true'
+        run: |
+          grep -rl 'std::is_pod' ./toolchains/llvm-project/llvm | xargs sed -i '' \
+            's/std::is_pod<\([A-Za-z_]*\)>::value/(std::is_trivial<\1>::value \&\& std::is_standard_layout<\1>::value)/g'
+
       - name: Build LLVM for Windows
         if: steps.cache-llvm-win.outputs.cache-hit != 'true'
         run: |
