@@ -52,11 +52,11 @@ jobs:
       - name: The Mac if it is online, else GitHub-hosted
         id: pick
         # A pull request from a fork never gets the Mac: its code would run there. Listing the runners takes admin
-        # rights the workflow token lacks, so RUNNER_STATUS_TOKEN is a token with Administration: read on this
+        # rights the workflow token lacks, so MAC_RUNNER_TOKEN is a token with Administration: read on this
         # repository (fine-grained) or the repo scope (classic). Without it, or when the lookup fails, the
         # hosted jobs run: a build never waits for a Mac that may be off.
         env:
-          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          GH_TOKEN: ${{ secrets.MAC_RUNNER_TOKEN }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           if [ -n "$HEAD_REPO" ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
@@ -65,7 +65,7 @@ jobs:
             exit 0
           fi
           if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::RUNNER_STATUS_TOKEN is not set: cannot tell whether the Mac is online, GitHub-hosted"
+            echo "::warning::MAC_RUNNER_TOKEN is not set: cannot tell whether the Mac is online, GitHub-hosted"
             echo "local=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
