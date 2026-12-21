@@ -29,10 +29,23 @@ stale() {
 }
 stamp() { printf '%s\n' "$2" > "$1/.stamp"; }
 
+# Downloads $1 into $CACHE/downloads and prints the path. A dropped connection is retried and goes on where it stopped,
+# also on the next run: a file of hundreds of megabytes over a slow line is not fetched twice. The caller deletes it
+# once it is unpacked.
+download() {
+  local file=$CACHE/downloads/${1##*/}
+  mkdir -p "$CACHE/downloads"
+  curl -fsSL --retry 50 --retry-delay 5 --retry-all-errors -C - -o "$file" "$1"
+  printf '%s\n' "$file"
+}
+
 fetch_wine() {
   local dir=$TOOLS/wine
   if stale "$dir" "$WINE_URL"; then
-    curl -fsSL "$WINE_URL" | tar -zx -C "$dir"
+    local file
+    file=$(download "$WINE_URL")
+    tar -zxf "$file" -C "$dir"
+    rm -f "$file"
     stamp "$dir" "$WINE_URL"
   fi
 }
@@ -40,8 +53,10 @@ fetch_wine() {
 llvm_mingw() {
   local dir=$TOOLS/$LLVM_MINGW_DIR
   if stale "$dir" "$LLVM_MINGW_VERSION"; then
-    curl -fsSL "https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW_VERSION/$LLVM_MINGW_DIR.tar.xz" \
-      | tar -xJ --strip-components 1 -C "$dir"
+    local file
+    file=$(download "https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW_VERSION/$LLVM_MINGW_DIR.tar.xz")
+    tar -xJf "$file" --strip-components 1 -C "$dir"
+    rm -f "$file"
     stamp "$dir" "$LLVM_MINGW_VERSION"
   fi
 }
@@ -49,9 +64,11 @@ llvm_mingw() {
 # The LLVM the shader compiler (airconv) is built against: x86_64 macOS, because the app and its Wine run under Rosetta.
 # The build tree is kept next to it, so a build interrupted by a reboot goes on where it stopped.
 llvm_darwin() {
-  local dir=$TOOLS/llvm-darwin src=$TOOLS/llvm-project
+  local dir=$TOOLS/llvm-darwin src=$TOOLS/llvm-project version=${LLVM_VERSION#llvmorg-} file
   if stale "$src" "$LLVM_VERSION"; then
-    git clone -q --depth 1 --branch "$LLVM_VERSION" https://github.com/llvm/llvm-project.git "$src"
+    file=$(download "https://github.com/llvm/llvm-project/releases/download/$LLVM_VERSION/llvm-project-$version.src.tar.xz")
+    tar -xJf "$file" --strip-components 1 -C "$src"
+    rm -f "$file"
     stamp "$src" "$LLVM_VERSION"
   fi
   if stale "$dir" "$LLVM_VERSION"; then
