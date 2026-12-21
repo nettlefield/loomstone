@@ -192,6 +192,9 @@ public:
 
   ~MTLD3D11DeviceContextState() {}
 
+  /** The bindings this state holds while it is not the active one of a context. */
+  D3D11ContextState saved;
+
   HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppvObject) {
     if (ppvObject == nullptr)
       return E_POINTER;

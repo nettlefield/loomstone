@@ -1883,7 +1883,29 @@ public:
   void
   STDMETHODCALLTYPE
   SwapDeviceContextState(ID3DDeviceContextState *pState, ID3DDeviceContextState **ppPreviousState) override {
-    UNIMPLEMENTED("SwapDeviceContextState");
+    std::lock_guard<mutex_t> lock(mutex);
+
+    // Only CreateDeviceContextState hands these out, so the cast is safe.
+    auto incoming = static_cast<MTLD3D11DeviceContextState *>(pState);
+    Com<MTLD3D11DeviceContextState> outgoing = active_state_;
+    if (!outgoing)
+      outgoing = new MTLD3D11DeviceContextState(device); // the implicit state the context started with
+    if (incoming == outgoing.ptr()) {
+      if (ppPreviousState)
+        *ppPreviousState = outgoing.ref();
+      return;
+    }
+
+    ResetEncodingContextState();
+    outgoing->saved = std::move(state_);
+    if (incoming)
+      state_ = std::move(incoming->saved);
+    else
+      state_ = {};
+    active_state_ = incoming;
+    if (ppPreviousState)
+      *ppPreviousState = outgoing.ref();
+    RebindD3D11ContextState();
   }
 
   void
@@ -5106,6 +5128,34 @@ public:
     state_ = {};
   }
 
+  /**
+   * Makes the encoder see what `state_` holds after the whole state was replaced. Bindings that are tracked as
+   * dirty (stage resources, vertex buffers, UAVs) rebind at the next draw: moving a BindingSet marks every bound
+   * slot dirty. What is emitted at the moment of the call (index buffer, stream output buffers) is emitted again here.
+   */
+  void RebindD3D11ContextState() {
+    dirty_state.set(DirtyState::DepthStencilState);
+    dirty_state.set(DirtyState::RasterizerState);
+    dirty_state.set(DirtyState::BlendFactorAndStencilRef);
+    dirty_state.set(DirtyState::Viewport);
+    dirty_state.set(DirtyState::Scissors);
+    InvalidateRenderPipeline();
+
+    if (state_.InputAssembler.IndexBuffer) {
+      EmitST([buffer = state_.InputAssembler.IndexBuffer->buffer()](ArgumentEncodingContext &enc) mutable {
+        enc.bindIndexBuffer(forward_rc(buffer));
+      });
+    }
+    for (unsigned slot = 0; slot < D3D11_SO_BUFFER_SLOT_COUNT; slot++) {
+      if (!state_.StreamOutput.Targets.test_bound(slot))
+        continue;
+      auto &entry = state_.StreamOutput.Targets[slot];
+      EmitST([=, buffer = entry.Buffer->buffer(), offset = entry.Offset](ArgumentEncodingContext &enc) mutable {
+        enc.bindStreamOutputBuffer(slot, offset, forward_rc(buffer), {});
+      });
+    }
+  }
+
 protected:
   MTLD3D11Device *device;
   CommandBufferState cmdbuf_state = CommandBufferState::Idle;
@@ -5132,6 +5182,8 @@ public:
 
 protected:
   D3D11ContextState state_;
+  /** The state object swapped in with SwapDeviceContextState; null while the implicit state is active. */
+  Com<MTLD3D11DeviceContextState> active_state_;
   D3D11UserDefinedAnnotation annotation_;
   MTLD3D11ContextExt<ContextInternalState> ext_;
   uint64_t max_object_threadgroups_;
