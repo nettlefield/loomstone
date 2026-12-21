@@ -19,6 +19,11 @@ permissions:
   attestations: write
   id-token: write
 
+# A new push to a pull request replaces its earlier run instead of queueing behind it.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   LLVM_VERSION: llvmorg-15.0.7
   WINE_VERSION: v8.16-3shain
@@ -28,8 +33,91 @@ env:
   LLVM_MINGW_VERSION: "20260908"
   LLVM_MINGW_DIR: llvm-mingw-20260908-ucrt-macos-universal
 
+# Two ways to build, one of them chosen by the first job:
+#   local  - the developer's Mac, when its runner is online: toolchains and build directories stay on its disk
+#            (scripts/ci-local.sh), so a run compiles only what changed.
+#   the rest (setup-* and build-*) - GitHub-hosted Macs, from scratch, toolchains through the cache. Used when
+#            the Mac is off, and always for a pull request from a fork.
+# Only the four jobs without a predecessor carry the condition: the others are skipped with the job they wait for.
 jobs:
+  runner:
+    name: Pick the runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      local: ${{ steps.pick.outputs.local }}
+    steps:
+      - name: The Mac if it is online, else GitHub-hosted
+        id: pick
+        # A pull request from a fork never gets the Mac: its code would run there. Listing the runners takes admin
+        # rights the workflow token lacks, so RUNNER_STATUS_TOKEN is a token with Administration: read on this
+        # repository (fine-grained) or the repo scope (classic). Without it, or when the lookup fails, the
+        # hosted jobs run: a build never waits for a Mac that may be off.
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ -n "$HEAD_REPO" ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            echo "pull request from a fork: GitHub-hosted"
+            echo "local=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::RUNNER_STATUS_TOKEN is not set: cannot tell whether the Mac is online, GitHub-hosted"
+            echo "local=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! ONLINE=$(gh api "repos/$GITHUB_REPOSITORY/actions/runners" --paginate \
+            --jq '.runners[] | select(.status == "online" and any(.labels[]; .name == "loomstone-local")) | .name'); then
+            echo "::warning::the runner lookup failed, GitHub-hosted"
+            echo "local=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -n "$ONLINE" ]; then
+            echo "the Mac is online ($ONLINE): it builds"
+            echo "local=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::the Mac is offline: GitHub-hosted"
+            echo "local=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  local:
+    name: Build on the Mac
+    needs: runner
+    if: needs.runner.outputs.local == 'true'
+    runs-on: [self-hosted, loomstone-local]
+    timeout-minutes: 180
+    env:
+      PACKAGE_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || github.sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - name: Toolchains, every build, package
+        run: scripts/ci-local.sh all
+
+      - name: Generate Artifact Attestation
+        uses: actions/attest-build-provenance@v1
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          subject-path: dxmt-${{ env.PACKAGE_TAG }}.tar.gz
+
+      - name: Upload Combined Artifact
+        # Not for a pull request: nobody downloads it, and an upload from home takes minutes. Also when a build that
+        # is not part of the package failed: the package itself is what the hosted jobs upload.
+        if: ${{ !cancelled() && github.event_name != 'pull_request' && hashFiles('dxmt-*.tar.gz') != '' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: dxmt-${{ env.PACKAGE_TAG }}
+          path: dxmt-${{ env.PACKAGE_TAG }}.tar.gz
+
   setup-wine:
+    needs: runner
+    if: needs.runner.outputs.local != 'true'
     runs-on: macos-15
     steps:
       - name: Cache Wine
@@ -59,6 +147,8 @@ jobs:
           path: ./toolchains/wine
 
   setup-wine-arm64ec:
+    needs: runner
+    if: needs.runner.outputs.local != 'true'
     runs-on: macos-15
     steps:
       - name: Cache Wine (ARM64EC)
@@ -88,6 +178,8 @@ jobs:
           path: ./toolchains/wine
 
   setup-llvm-mingw:
+    needs: runner
+    if: needs.runner.outputs.local != 'true'
     runs-on: macos-15
     steps:
       - name: Cache LLVM-MinGW
@@ -116,6 +208,8 @@ jobs:
           path: ./toolchains/${{ env.LLVM_MINGW_DIR }}
 
   setup-llvm-project:
+    needs: runner
+    if: needs.runner.outputs.local != 'true'
     runs-on: macos-15
     steps:
       - name: Cache LLVM Project
