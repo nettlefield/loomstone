@@ -21,7 +21,8 @@ struct UAV_B {
 typedef BindingSet<UAV_B, 64> UAVBindingSet;
 
 template <> struct redundant_binding_trait<UAV_B> {
-  static bool is_redundant(const UAV_B &left, const UAV_B &right) {
+  static bool
+  is_redundant(const UAV_B &left, const UAV_B &right) {
     return left.RawPointer == right.RawPointer;
   }
 };
@@ -40,21 +41,22 @@ struct CONSTANT_BUFFER_B {
 typedef BindingSet<CONSTANT_BUFFER_B, 14> ConstantBufferBindingSet;
 
 template <> struct redundant_binding_trait<CONSTANT_BUFFER_B> {
-  static bool is_redundant(const CONSTANT_BUFFER_B &left,
-                          const CONSTANT_BUFFER_B &right) {
+  static bool
+  is_redundant(const CONSTANT_BUFFER_B &left, const CONSTANT_BUFFER_B &right) {
     return left.RawPointer == right.RawPointer;
   }
 };
 
 struct SAMPLER_B {
   IUnknown *RawPointer = 0;
-  D3D11SamplerState* Sampler;
+  D3D11SamplerState *Sampler;
 };
 
 typedef BindingSet<SAMPLER_B, 16> SamplerBindingSet;
 
 template <> struct redundant_binding_trait<SAMPLER_B> {
-  static bool is_redundant(const SAMPLER_B &left, const SAMPLER_B &right) {
+  static bool
+  is_redundant(const SAMPLER_B &left, const SAMPLER_B &right) {
     return left.RawPointer == right.RawPointer;
   }
 };
@@ -67,7 +69,8 @@ struct SRV_B {
 typedef BindingSet<SRV_B, 128> SRVBindingSet;
 
 template <> struct redundant_binding_trait<SRV_B> {
-  static bool is_redundant(const SRV_B &left, const SRV_B &right) {
+  static bool
+  is_redundant(const SRV_B &left, const SRV_B &right) {
     return left.RawPointer == right.RawPointer;
   }
 };
@@ -87,8 +90,8 @@ struct VERTEX_BUFFER_B {
 };
 
 template <> struct redundant_binding_trait<VERTEX_BUFFER_B> {
-  static bool is_redundant(const VERTEX_BUFFER_B &left,
-                          const VERTEX_BUFFER_B &right) {
+  static bool
+  is_redundant(const VERTEX_BUFFER_B &left, const VERTEX_BUFFER_B &right) {
     return left.RawPointer == right.RawPointer;
   }
 };
@@ -114,10 +117,10 @@ struct D3D11OutputMergerStageState {
   UINT MinUAVBinding = D3D11_1_UAV_SLOT_COUNT;
   UINT MaxUAVBinding = 0;
 
-  IMTLD3D11DepthStencilState* DepthStencilState;
+  IMTLD3D11DepthStencilState *DepthStencilState;
   UINT StencilRef;
 
-  IMTLD3D11BlendState* BlendState;
+  IMTLD3D11BlendState *BlendState;
   FLOAT BlendFactor[4];
 
   UINT SampleMask = 0xffffffff;
@@ -136,8 +139,8 @@ struct STREAM_OUTPUT_BUFFER_B {
 };
 
 template <> struct redundant_binding_trait<STREAM_OUTPUT_BUFFER_B> {
-  static bool is_redundant(const STREAM_OUTPUT_BUFFER_B &left,
-                          const STREAM_OUTPUT_BUFFER_B &right) {
+  static bool
+  is_redundant(const STREAM_OUTPUT_BUFFER_B &left, const STREAM_OUTPUT_BUFFER_B &right) {
     return left.RawPointer == right.RawPointer;
   }
 };
@@ -148,16 +151,15 @@ struct D3D11StreamOutputStageState {
 
 struct D3D11RasterizerStageState {
   D3D11_RECT
-  scissor_rects[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE] = {
-      {}};
+  scissor_rects[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE] = {{}};
   D3D11_VIEWPORT
   viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE] = {{}};
   UINT NumScissorRects;
   UINT NumViewports;
-  IMTLD3D11RasterizerState* RasterizerState;
+  IMTLD3D11RasterizerState *RasterizerState;
 };
 
-template <typename T> class D3D11StagesState: public std::array<T, 6> {
+template <typename T> class D3D11StagesState : public std::array<T, 6> {
 public:
   T &
   operator[](PipelineStage stage) {
@@ -183,33 +185,30 @@ struct D3D11ContextState {
 };
 
 // TODO: implement it properly
-class MTLD3D11DeviceContextState
-    : public MTLD3D11DeviceChild<ID3DDeviceContextState> {
+class MTLD3D11DeviceContextState : public MTLD3D11DeviceChild<ID3DDeviceContextState> {
 
 public:
-  MTLD3D11DeviceContextState(MTLD3D11Device *pDevice)
-      : MTLD3D11DeviceChild<ID3DDeviceContextState>(pDevice) {}
+  MTLD3D11DeviceContextState(MTLD3D11Device *pDevice) : MTLD3D11DeviceChild<ID3DDeviceContextState>(pDevice) {}
 
   ~MTLD3D11DeviceContextState() {}
 
   /** The bindings this state holds while it is not the active one of a context. */
   D3D11ContextState saved;
 
-  HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void **ppvObject) {
+  HRESULT STDMETHODCALLTYPE
+  QueryInterface(REFIID riid, void **ppvObject) {
     if (ppvObject == nullptr)
       return E_POINTER;
 
     *ppvObject = nullptr;
 
-    if (riid == __uuidof(IUnknown) || riid == __uuidof(ID3D11DeviceChild) ||
-        riid == __uuidof(ID3DDeviceContextState)) {
+    if (riid == __uuidof(IUnknown) || riid == __uuidof(ID3D11DeviceChild) || riid == __uuidof(ID3DDeviceContextState)) {
       *ppvObject = ref(this);
       return S_OK;
     }
 
     if (logQueryInterfaceError(__uuidof(ID3DDeviceContextState), riid)) {
-      WARN("D3DDeviceContextState: Unknown interface query ",
-           str::format(riid));
+      WARN("D3DDeviceContextState: Unknown interface query ", str::format(riid));
     }
 
     return E_NOINTERFACE;
