@@ -1,3 +1,6 @@
+# Shared by both builds of winemetal: the gate (src/winemetal/unix/device_gate.c) is part of each.
+device_gate_mode = { 'disabled' : '0', 'optional' : '1', 'required' : '2' }[get_option('device_gate')]
+
 subdir('util')
 subdir('airconv')
 
