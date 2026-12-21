@@ -4,8 +4,6 @@ winemetal_unix_src = [
   'device_gate.c',
 ]
 
-device_gate_mode = { 'disabled' : '0', 'optional' : '1', 'required' : '2' }[get_option('device_gate')]
-
 if wine_build_path != ''
   winemac_so = join_paths(wine_build_path, 'dlls/winemac.drv/winemac.so')
   ntdll_so = join_paths(wine_build_path, 'dlls/ntdll/ntdll.so')
