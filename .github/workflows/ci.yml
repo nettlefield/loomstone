@@ -780,3 +780,41 @@ jobs:
         with:
           name: dxmt-${{ env.PACKAGE_TAG }}
           path: dxmt-${{ env.PACKAGE_TAG }}.tar.gz
+
+  # The one check the branch ruleset asks of this workflow. On the Mac path every hosted job is skipped, and a
+  # skipped job counts as passed: asking for those would let a failed build on the Mac merge. This job runs
+  # whatever happened before it, and passes only when the path that was chosen went green.
+  result:
+    name: Build result
+    needs:
+      - runner
+      - local
+      - build-gcc-release-x86_64-windows-cross
+      - build-gcc-release-x86-windows-cross
+      - build-clang-debugoptimized-x86_64-windows-cross
+      - build-clang-release-x86_64-windows-cross
+      - build-clang-release-x86-windows-cross
+      - build-clang-debugoptimized-arm64ec-windows-cross
+      - build-clang-release-arm64ec-windows-cross
+      - build-clang-release-arm64-macos
+      - package
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job of the chosen path succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          if [ "$(jq -r .runner.outputs.local <<< "$NEEDS")" = true ]; then
+            jobs="runner local"
+          else
+            jobs=$(jq -r 'keys[] | select(. != "local")' <<< "$NEEDS")
+          fi
+          failed=0
+          for job in $jobs; do
+            result=$(jq -r --arg job "$job" '.[$job].result' <<< "$NEEDS")
+            echo "$job: $result"
+            [ "$result" = success ] || failed=1
+          done
+          exit "$failed"
